@@ -1,0 +1,164 @@
+# LLM Stream Sampler for Apache JMeter
+
+A JMeter sampler for load testing streaming LLM chat APIs. It reads Ollama's native NDJSON
+stream and OpenAI-compatible SSE streams. For every request it records time to first token
+(TTFT), inter-token latency (ITL), generation time and token rates as extra columns of the same
+JMeter sample, so it never creates a second sample.
+
+| Endpoint | Stream format |
+|---|---|
+| Ollama `/api/chat`, `/api/generate` | NDJSON |
+| OpenAI and OpenAI-compatible `/v1/chat/completions`, `/v1/completions` (OpenAI, Ollama `/v1`, vLLM, LM Studio, llama.cpp server, …) | SSE |
+
+The sampler works with any model these servers host. Not supported: OpenAI's Responses API
+(`/v1/responses`), Anthropic's native Messages API, and non-streaming requests.
+
+## Quick start
+
+Requirements: JMeter 5.5 or newer (tested on 5.6.3) and Java 11 or newer.
+
+1. Download [`dist/llm-stream-sampler-1.0.0.jar`](dist/llm-stream-sampler-1.0.0.jar).
+2. Copy it into `<JMETER_HOME>/lib/ext`.
+3. Restart JMeter.
+4. Add the sampler with **Add → Sampler → LLM Stream Sampler (Ollama NDJSON / OpenAI SSE)**.
+
+The jar has no dependencies of its own: it uses the HttpClient 4 and Jackson libraries that
+ship with JMeter. For distributed tests, copy it to every load generator as well.
+
+## Sampler fields
+
+| Field | Notes |
+|---|---|
+| URL | Full endpoint, e.g. `http://localhost:11434/api/chat` |
+| Stream format | `auto` uses SSE when the response type is `text/event-stream`, NDJSON otherwise. You can force `ndjson` or `sse`. |
+| Headers | One `Name: value` per line, e.g. `Authorization: Bearer ${API_KEY}`. Key values are masked in the results. |
+| Body (JSON) | Sent as written; JMeter variables and functions work. Keep `"stream": true`. For `/v1` endpoints, add `"stream_options": {"include_usage": true}` to get token counts. |
+| Connect / Response timeout (ms) | The response timeout covers the whole stream. |
+| Keep response text | Puts the generated text in the response data, which assertions need. Turn it off at high load to save memory. |
+
+Example body for Ollama `/api/chat`:
+
+```json
+{
+  "model": "llama3.2",
+  "messages": [{ "role": "user", "content": "Explain performance testing in 3 lines" }],
+  "stream": true,
+  "options": { "num_predict": 128 }
+}
+```
+
+Example body for an OpenAI-compatible `/v1/chat/completions`:
+
+```json
+{
+  "model": "gpt-4o-mini",
+  "messages": [{ "role": "user", "content": "Explain performance testing in 3 lines" }],
+  "stream": true,
+  "stream_options": { "include_usage": true },
+  "max_tokens": 128
+}
+```
+
+`num_predict` (Ollama) and `max_tokens` (OpenAI) cap the answer length, which keeps response
+times comparable between runs.
+
+## Columns written to the JTL
+
+| Column | Meaning | Formula |
+|---|---|---|
+| `Latency` (built in) | Time to first token, in whole ms | |
+| `elapsed` (built in) | Whole request, including the full stream | |
+| `llm_ttft_ms` | Time to first token | first token − request start |
+| `llm_itl_ms` | Mean inter-token latency | generation time ÷ (output tokens − 1) |
+| `llm_generation_time_ms` | Decode phase, without TTFT | end of stream − first token |
+| `llm_input_tokens` | Prompt tokens | `prompt_eval_count` (Ollama) / `usage.prompt_tokens` (SSE) |
+| `llm_output_tokens` | Generated tokens | `eval_count` / `usage.completion_tokens`; if the server sends no count, the number of streamed chunks |
+| `llm_input_tps` | Prefill speed | input tokens ÷ TTFT |
+| `llm_output_tps` | Decode speed | (output tokens − 1) ÷ generation time |
+| `llm_total_tps` | End-to-end token throughput | (input + output tokens) ÷ elapsed |
+| `llm_e2e_ms` | End-to-end response time of a successful call | end of stream − request start |
+
+- All times are measured on the client, with 2 decimals.
+- A cell is blank when its value can't be known. Examples: the request failed; there was only
+  one output token, so there is no ITL; or the server sent no input token count.
+- Reasoning ("thinking") and tool-call chunks count as tokens for TTFT, because they are
+  generated output. They are not added to the response text.
+
+**How the columns get into the JTL.** When a test plan that contains the sampler is loaded,
+the sampler adds its variable names to the `sample_variables` property, so every result file
+gets the columns.
+- To manage `sample_variables` yourself, set `llmstream.auto_sample_variables=false`.
+- After each of its own samples, the sampler blanks its variables, so later samplers in the
+  same thread don't repeat the values.
+- Read the values in a post-processor or assertion (`${llm_ttft_ms}`), not in a listener.
+
+## Failure codes (response message)
+
+| Code | Meaning |
+|---|---|
+| `stream_truncated` | The stream ended without `done:true`, `finish_reason` or `[DONE]` |
+| `provider_error` | The server sent an error inside the stream |
+| HTTP status | A non-2xx response; the response data holds the first 4 KB of the error body |
+| `timeout` | A connect or response timeout was reached |
+| `connect_error` | The connection failed |
+| `stream_error` | An I/O error happened while reading the stream |
+| `interrupted` | The test was stopped |
+| `config_error` | A sampler field is invalid, such as a bad URL or timeout |
+
+## Example test plan and HTML report graphs
+
+[`examples/ollama-stream-test.jmx`](examples/ollama-stream-test.jmx) calls a local Ollama
+through both endpoints. Its settings come from properties:
+
+```
+jmeter -n -t examples/ollama-stream-test.jmx -l result.jtl \
+       -q examples/llmstream-dashboard.properties -e -o report \
+       -Jhost=localhost -Jport=11434 -Jmodel=qwen2.5:3b -Jthreads=5 -Jrampup=10 -Jduration=300
+```
+
+[`examples/llmstream-dashboard.properties`](examples/llmstream-dashboard.properties) adds seven
+LLM graphs to the HTML report, under **Charts → Custom Graphs**: TTFT, ITL, generation time,
+input, output and total tokens/s, and end-to-end response time.
+
+- Each graph draws one line: the average of that column over all LLM samples in each time
+  bucket. Blank cells are skipped, not counted as 0.
+- Pass the file with `-q` for each run, or append it to `<JMETER_HOME>/bin/user.properties`
+  to get the graphs in every report.
+- JMeter refuses to build a report if a graph's column is missing from the JTL. With the
+  graphs in `user.properties`, `jmeter -g` therefore fails for JTL files recorded without
+  these columns, such as results recorded before you installed the plugin.
+
+## Build from source
+
+Needs JDK 11 or newer and a JMeter installation (the build compiles against its jars).
+
+Windows (PowerShell):
+
+```powershell
+.\build.ps1 -JMeterHome C:\path\to\apache-jmeter-5.6.3 -Install
+```
+
+Linux / macOS:
+
+```sh
+./build.sh /path/to/apache-jmeter-5.6.3 --install
+```
+
+Both scripts write `target/llm-stream-sampler-1.0.0.jar`; with the install option they also
+copy it into `lib/ext`. If `JMETER_HOME` is set, you can leave out the JMeter path. A
+`pom.xml` is included for Maven users.
+
+## Things to know
+
+- The first request in each JMeter JVM includes class loading, which adds roughly 0.5–1 s to
+  its TTFT. Ollama's first request also includes loading the model. Use a warm-up period, or
+  leave the first minute out of the analysis.
+- These are client-side timings, so they include network and HTTP overhead. Ollama's own
+  `eval_count / eval_duration` will be slightly higher than `llm_output_tps`.
+- Each JMeter thread holds one open stream at a time. To simulate N concurrent users you need
+  N threads.
+- A Transaction Controller around the sampler gets the same LLM values in its own row.
+
+## License
+
+[Apache License 2.0](LICENSE)

@@ -1,0 +1,12 @@
+# build output
+target/
+
+# test results and reports
+*.jtl
+*.log
+report*/
+
+# IDE
+.idea/
+.vscode/
+*.iml

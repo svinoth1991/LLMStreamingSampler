@@ -3,7 +3,7 @@
     "id": "io.github.svinoth1991-llm-stream-sampler",
     "name": "LLM Stream Sampler (Ollama / OpenAI streaming)",
     "description": "Load test streaming LLM chat APIs: Ollama native NDJSON (/api/chat, /api/generate) and OpenAI-compatible SSE (/v1/chat/completions). Writes TTFT, inter-token latency, generation time, input/output/total tokens per second, token counts and end-to-end time as JTL columns of the same sample, with matching HTML dashboard graphs.",
-    "screenshotUrl": "https://raw.githubusercontent.com/svinoth1991/LLMStreamingSampler/main/Images/Screenshot%202026-12-10%20231315.png",
+    "screenshotUrl": "https://raw.githubusercontent.com/svinoth1991/LLMStreamingSampler/main/Images/ollama_chat_request.png",
     "helpUrl": "https://github.com/svinoth1991/LLMStreamingSampler",
     "vendor": "svinoth1991",
     "markerClass": "llmstream.jmeter.LlmStreamSampler",

@@ -91,15 +91,13 @@ tests:
   a limit, so it usually behaves the same as leaving the field out. Answer lengths and response times then vary from request to request. A model
   that doesn't stop can keep generating until the context is full and may hit the sampler's
   response timeout, which records a `timeout` failure.
-- **Ollama `/v1` (`max_tokens: -1`)**: Ollama also accepts it and treats it as no limit.
+- **Ollama `/v1` (`max_tokens: -1`)**: Ollama also accepts it and treats it as no limit. On
+  Ollama both `-1` and leaving the field out mean "no limit", so either works there.
 - **OpenAI and most other OpenAI-compatible servers (`max_tokens: -1`)**: invalid. The value
   must be 1 or more, and the server answers with HTTP 400, which the sampler records as a
-  failed sample. For no limit, leave `max_tokens` out instead.
-
-When `max_tokens` is missing, OpenAI applies no limit of its own. The model writes until it
-finishes the answer, or until it reaches the model's maximum output length.
-
-On Ollama both `-1` and leaving the field out mean "no limit", so either works there.
+  failed sample. For no limit, leave `max_tokens` out instead. When `max_tokens` is missing,
+  OpenAI applies no limit of its own. The model writes until it finishes the answer, or until
+  it reaches the model's maximum output length.
 
 Newer OpenAI models use `max_completion_tokens` instead of `max_tokens`, and OpenAI's
 reasoning models reject `max_tokens`. Use the field your model's API documentation names.

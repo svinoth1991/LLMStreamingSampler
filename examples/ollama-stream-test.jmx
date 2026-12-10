@@ -43,7 +43,7 @@
           <boolProp name="TransactionController.includeTimers">false</boolProp>
         </TransactionController>
         <hashTree>
-          <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="Ollama chat (NDJSON)" enabled="true">
+          <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="Ollama chat (NDJSON)">
             <stringProp name="url">http://${host}:${port}/api/chat</stringProp>
             <stringProp name="format">auto</stringProp>
             <stringProp name="headers"></stringProp>
@@ -61,12 +61,12 @@
           </llmstream.jmeter.LlmStreamSampler>
           <hashTree/>
         </hashTree>
-        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="02_OpenAI-compatible (SSE)">
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="02_OpenAI-compatible (SSE)" enabled="true">
           <boolProp name="TransactionController.parent">true</boolProp>
           <boolProp name="TransactionController.includeTimers">false</boolProp>
         </TransactionController>
         <hashTree>
-          <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="OpenAI-compatible (SSE)" enabled="true">
+          <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="OpenAI-compatible (SSE)">
             <stringProp name="url">http://${host}:${port}/v1/chat/completions</stringProp>
             <stringProp name="format">auto</stringProp>
             <stringProp name="headers"></stringProp>
@@ -85,7 +85,7 @@
           </llmstream.jmeter.LlmStreamSampler>
           <hashTree/>
         </hashTree>
-        <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree">
+        <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree" enabled="true">
           <boolProp name="ResultCollector.error_logging">false</boolProp>
           <objProp>
             <name>saveConfig</name>

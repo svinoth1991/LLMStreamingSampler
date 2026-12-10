@@ -29,6 +29,14 @@ ship with JMeter. For distributed tests, copy it to every load generator as well
 
 ## Sampler fields
 
+The sampler set up for Ollama's native chat API:
+
+![LLM Stream Sampler configured for Ollama /api/chat](Images/ollama_chat_request.png)
+
+The same sampler for an OpenAI-compatible endpoint:
+
+![LLM Stream Sampler configured for an OpenAI-compatible /v1/chat/completions endpoint](Images/openAI_chat_request.png)
+
 | Field | Notes |
 |---|---|
 | URL | Full endpoint, e.g. `http://localhost:11434/api/chat` |

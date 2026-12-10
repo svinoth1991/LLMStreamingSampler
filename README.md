@@ -17,7 +17,9 @@ The sampler works with any model these servers host. Not supported: OpenAI's Res
 
 Requirements: JMeter 5.5 or newer (tested on 5.6.3) and Java 11 or newer.
 
-1. Download [`dist/llm-stream-sampler-1.0.0.jar`](dist/llm-stream-sampler-1.0.0.jar).
+1. Download `llm-stream-sampler-1.0.0.jar` from the
+   [latest release](https://github.com/svinoth1991/LLMStreamingSampler/releases/latest), which
+   also lists its SHA-256 checksum. The same jar is in [`dist/`](dist/llm-stream-sampler-1.0.0.jar).
 2. Copy it into `<JMETER_HOME>/lib/ext`.
 3. Restart JMeter.
 4. Add the sampler with **Add → Sampler → LLM Stream Sampler (Ollama NDJSON / OpenAI SSE)**.

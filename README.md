@@ -128,6 +128,24 @@ reasoning models reject `max_tokens`. Use the field your model's API documentati
 the sampler adds its variable names to the `sample_variables` property, so every result file
 gets the columns.
 - To manage `sample_variables` yourself, set `llmstream.auto_sample_variables=false`.
+  - **What the default does.** JMeter writes a variable to the JTL only if its name is in
+    `sample_variables`. The plugin adds its column names to that list and keeps any names
+    already there. For example, `sample_variables=SESSION_ID` becomes
+    `sample_variables=SESSION_ID,llm_ttft_ms,…,llm_e2e_ms`.
+  - **What `false` does.** The plugin leaves `sample_variables` alone, and JMeter writes only
+    the columns you list. Use it to keep fewer columns, for example
+    `sample_variables=llm_ttft_ms,llm_output_tps`; to keep no LLM columns; or when your test
+    settings must all be visible in the properties files.
+  - **Where to set it.** In `bin/user.properties`, as a line of its own without `#`:
+    `llmstream.auto_sample_variables=false`. Or on the command line:
+    `-Jllmstream.auto_sample_variables=false`.
+  - **Dashboard graphs.** Every column a graph uses must stay in your `sample_variables` list.
+    If a graph's column is missing from the JTL, the HTML report fails to build, so remove the
+    graphs for any columns you drop.
+  - **The `sample_variables` line in `llmstream-dashboard.properties`.** It lists all the
+    columns so that they are still written when automatic registration is off. Its comment
+    lines start with `#`, so JMeter ignores them, and they only mention the switch. Copying
+    the file into `user.properties` does not turn automatic registration off.
 - After each of its own samples, the sampler blanks its variables, so later samplers in the
   same thread don't repeat the values.
 - Read the values in a post-processor or assertion (`${llm_ttft_ms}`), not in a listener.

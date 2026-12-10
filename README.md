@@ -59,8 +59,45 @@ Example body for an OpenAI-compatible `/v1/chat/completions`:
 }
 ```
 
-`num_predict` (Ollama) and `max_tokens` (OpenAI) cap the answer length, which keeps response
-times comparable between runs.
+### Limiting the answer length: `num_predict` and `max_tokens`
+
+| Field | API | Where it goes in the body |
+|---|---|---|
+| `num_predict` | Ollama native (`/api/chat`, `/api/generate`) | Inside `options`: `"options": { "num_predict": 128 }` |
+| `max_tokens` | OpenAI-compatible (`/v1/...`) | Top level: `"max_tokens": 128` |
+
+**What it does.** It sets the maximum number of tokens the model may generate for one answer.
+It's a ceiling, not a target. If the model finishes earlier, the answer is shorter. If the
+limit is reached, generation stops mid-answer and the response reports it: `"done_reason":
+"length"` (Ollama) or `"finish_reason": "length"` (OpenAI). Either way, the sampler records a
+complete, successful sample, and `llm_output_tokens` equals the limit.
+
+**Why it's optional.** The sampler sends the body exactly as written and doesn't need either
+field. Without one, the model writes until it decides it's done, or until it reaches the
+server's default or the model's own maximum output length. It's still recommended for load
+tests:
+
+- Response times stay comparable. Without a limit, one answer may be 20 tokens and the next
+  400, so elapsed time and generation time vary with answer length, not server performance.
+- No single request can run for minutes, holding a JMeter thread and server capacity.
+- For stable throughput numbers, combine a limit with a prompt that produces long answers. Every
+  request then generates exactly that many tokens, and `llm_output_tps` and `llm_itl_ms`
+  become very steady.
+
+**Setting it to `-1`.**
+
+- **Ollama (`num_predict: -1`)**: no limit. The model generates until it emits its end token
+  or fills the context window. This is also Ollama's default, unless the model's Modelfile sets
+  a limit, so it usually behaves the same as leaving the field out. Answer lengths and response times then vary from request to request. A model
+  that doesn't stop can keep generating until the context is full and may hit the sampler's
+  response timeout, which records a `timeout` failure.
+- **Ollama `/v1` (`max_tokens: -1`)**: Ollama also accepts it and treats it as no limit.
+- **OpenAI and most other OpenAI-compatible servers (`max_tokens: -1`)**: invalid. The value
+  must be 1 or more, and the server answers with HTTP 400, which the sampler records as a
+  failed sample. For no limit, leave `max_tokens` out instead.
+
+Newer OpenAI models use `max_completion_tokens` instead of `max_tokens`, and OpenAI's
+reasoning models reject `max_tokens`. Use the field your model's API documentation names.
 
 ## Columns written to the JTL
 

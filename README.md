@@ -5,6 +5,14 @@ stream and OpenAI-compatible SSE streams. For every request it records time to f
 (TTFT), inter-token latency (ITL), generation time and token rates as extra columns of the same
 JMeter sample, so it never creates a second sample.
 
+Supported APIs:
+- [Ollama](https://ollama.com), a server for running open models locally. Its native
+  [chat and generate API](https://github.com/ollama/ollama/blob/main/docs/api.md) streams
+  NDJSON: one JSON object per line.
+- The [OpenAI Chat Completions API](https://platform.openai.com/docs/api-reference/chat/create)
+  and servers that copy it. With `"stream": true` it streams
+  [server-sent events (SSE)](https://platform.openai.com/docs/api-reference/chat-streaming).
+
 | Endpoint | Stream format |
 |---|---|
 | Ollama `/api/chat`, `/api/generate` | NDJSON |

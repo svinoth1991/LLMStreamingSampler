@@ -96,6 +96,11 @@ tests:
   must be 1 or more, and the server answers with HTTP 400, which the sampler records as a
   failed sample. For no limit, leave `max_tokens` out instead.
 
+When `max_tokens` is missing, OpenAI applies no limit of its own. The model writes until it
+finishes the answer, or until it reaches the model's maximum output length.
+
+On Ollama both `-1` and leaving the field out mean "no limit", so either works there.
+
 Newer OpenAI models use `max_completion_tokens` instead of `max_tokens`, and OpenAI's
 reasoning models reject `max_tokens`. Use the field your model's API documentation names.
 

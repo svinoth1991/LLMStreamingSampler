@@ -168,6 +168,21 @@ input, output and total tokens/s, and end-to-end response time.
   graphs in `user.properties`, `jmeter -g` therefore fails for JTL files recorded without
   these columns, such as results recorded before you installed the plugin.
 
+## Screenshots
+
+HTML report from a run against a local Ollama (`qwen2.5:3b`, 1 user) with both example
+samplers. The LLM graphs are on the report's **Custom Graphs** page.
+
+The last point in each graph is a single `/api/chat` request that stalled partway through its
+answer. Its TTFT was normal (230 ms), but its 21 tokens took 241 s, so ITL rose to about 12 s
+and output tokens/s fell to almost 0. The request still completed successfully.
+
+![Custom Graphs page](Images/Screenshot%202026-12-10%20231315.png)
+![End-to-end response time and generation time](Images/Screenshot%202026-12-10%20231438.png)
+![Input tokens per second and inter-token latency](Images/Screenshot%202026-12-10%20231520.png)
+![Output and total tokens per second](Images/Screenshot%202026-12-10%20231550.png)
+![Time to first token](Images/Screenshot%202026-12-10%20231609.png)
+
 ## Build from source
 
 Needs JDK 11 or newer and a JMeter installation (the build compiles against its jars).

@@ -6,7 +6,7 @@
 
   <groupId>llmstream</groupId>
   <artifactId>llm-stream-sampler</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
   <name>LLM Stream Sampler for Apache JMeter</name>
   <description>Streaming LLM sampler (Ollama NDJSON, OpenAI-compatible SSE) writing TTFT, ITL and token rates into the JTL.</description>
   <url>https://github.com/svinoth1991/LLMStreamingSampler</url>

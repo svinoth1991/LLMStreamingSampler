@@ -10,12 +10,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 import org.apache.http.Header;
 import org.apache.http.HttpEntity;
@@ -105,6 +107,7 @@ public class LlmStreamSampler extends AbstractSampler
         long totalMs;
         try {
             URI uri = uri(url);
+            checkGeminiStreaming(uri);
             totalMs = millis(responseTimeout, 300_000L, "Response timeout");
             int connectMs = (int) Math.min(Integer.MAX_VALUE, millis(connectTimeout, 10_000L, "Connect timeout"));
             int socketMs = (int) Math.min(Integer.MAX_VALUE, totalMs);
@@ -117,13 +120,13 @@ public class LlmStreamSampler extends AbstractSampler
             post.setHeader("Accept", "application/x-ndjson, text/event-stream, application/json");
             applyHeaders(post, headers);
             post.setEntity(new ByteArrayEntity(payload, ContentType.APPLICATION_JSON));
-            res.setURL(uri.toURL());
+            res.setURL(new URL(maskUrl(uri.toString())));          // no API key in the JTL
         } catch (Exception e) {
             res.sampleStart();
             res.sampleEnd();
             return fail(res, "config_error", String.valueOf(e.getMessage()));
         }
-        res.setSamplerData("POST " + post.getURI() + "\n\n" + json);
+        res.setSamplerData("POST " + maskUrl(post.getURI().toString()) + "\n\n" + json);
         res.setRequestHeaders(requestHeaders(post));
         res.setSentBytes(payload.length);
 
@@ -157,7 +160,7 @@ public class LlmStreamSampler extends AbstractSampler
                     res.sampleEnd();
                     return fail(res, "empty_response", "");
                 }
-                dec = new StreamDecoder(isSse(entity), saveResponseText);
+                dec = new StreamDecoder(dialect(entity), saveResponseText);
                 counter = new Counting(entity.getContent());
                 BufferedReader reader = new BufferedReader(
                         new InputStreamReader(counter, StandardCharsets.UTF_8), 8192);
@@ -166,8 +169,8 @@ public class LlmStreamSampler extends AbstractSampler
                     if (dec.feed(line)) {
                         res.latencyEnd();
                     }
-                    if (dec.error != null) {
-                        break;                  // provider error inside the stream
+                    if (dec.error != null || dec.jsonArray) {
+                        break;                  // provider error inside the stream, or not a stream
                     }
                 }
                 if (dec.endOfStream()) {
@@ -175,7 +178,7 @@ public class LlmStreamSampler extends AbstractSampler
                 }
                 tEnd = System.nanoTime();
                 res.sampleEnd();
-                if (dec.error != null) {
+                if (dec.error != null || dec.jsonArray) {
                     request.abort();            // do not wait for the rest of a failed stream
                 }
             }
@@ -201,6 +204,9 @@ public class LlmStreamSampler extends AbstractSampler
         }
 
         setBytes(res, counter);
+        if (dec.jsonArray) {
+            return fail(res, "config_error", NOT_A_STREAM);
+        }
         if (dec.error != null) {
             return fail(res, "provider_error", dec.error);
         }
@@ -314,16 +320,27 @@ public class LlmStreamSampler extends AbstractSampler
         return client;
     }
 
-    private boolean isSse(HttpEntity entity) {
+    /**
+     * The event format to decode: forced by the Stream format setting, or for auto taken from
+     * the Content-Type. null means SSE with the provider (OpenAI, Anthropic, Gemini) detected
+     * from the events themselves.
+     */
+    private StreamDecoder.Dialect dialect(HttpEntity entity) {
         String f = format == null ? "" : format.trim().toLowerCase(Locale.ROOT);
-        if ("sse".equals(f)) {
-            return true;
+        switch (f) {
+            case "ndjson":
+                return StreamDecoder.Dialect.OLLAMA;
+            case "sse":
+                return null;
+            case "anthropic":
+                return StreamDecoder.Dialect.ANTHROPIC;
+            case "gemini":
+                return StreamDecoder.Dialect.GEMINI;
+            default:
+                Header ct = entity.getContentType();
+                boolean sse = ct != null && ct.getValue().toLowerCase(Locale.ROOT).contains("text/event-stream");
+                return sse ? null : StreamDecoder.Dialect.OLLAMA;
         }
-        if ("ndjson".equals(f)) {
-            return false;
-        }
-        Header ct = entity.getContentType();
-        return ct != null && ct.getValue().toLowerCase(Locale.ROOT).contains("text/event-stream");
     }
 
     private static URI uri(String s) {
@@ -334,9 +351,43 @@ public class LlmStreamSampler extends AbstractSampler
         URI uri = URI.create(u);
         String scheme = uri.getScheme();
         if (uri.getHost() == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
-            throw new IllegalArgumentException("URL must be an http(s) URL: " + u);
+            throw new IllegalArgumentException("URL must be an http(s) URL: " + maskUrl(u));
         }
         return uri;
+    }
+
+    static final String ALT_SSE =
+            "Gemini streams SSE only with ?alt=sse: add it to the URL, e.g. .../models/<model>:streamGenerateContent?alt=sse";
+    static final String NOT_STREAMING =
+            "Gemini :generateContent does not stream: use .../models/<model>:streamGenerateContent?alt=sse";
+    static final String NOT_A_STREAM =
+            "The response is one JSON array, not a stream of NDJSON lines or SSE events."
+            + " For Gemini add ?alt=sse to the URL (.../models/<model>:streamGenerateContent?alt=sse).";
+
+    /** Gemini streams SSE only with alt=sse, and :generateContent never streams: say so before sending. */
+    static void checkGeminiStreaming(URI uri) {
+        String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+        if (path.endsWith(":generateContent")) {
+            throw new IllegalArgumentException(NOT_STREAMING);
+        }
+        if (!path.endsWith(":streamGenerateContent")) {
+            return;
+        }
+        String query = uri.getRawQuery() == null ? "" : uri.getRawQuery();
+        for (String param : query.split("&")) {
+            if (param.equalsIgnoreCase("alt=sse")) {
+                return;
+            }
+        }
+        throw new IllegalArgumentException(ALT_SSE);
+    }
+
+    private static final Pattern URL_SECRET =
+            Pattern.compile("([?&](?:key|api_key|apikey|api-key|access_token)=)[^&#]*", Pattern.CASE_INSENSITIVE);
+
+    /** The URL with API keys in the query, such as Gemini's ?key=..., replaced by ***. */
+    static String maskUrl(String url) {
+        return URL_SECRET.matcher(url).replaceAll("$1***");
     }
 
     private static long millis(String s, long dflt, String what) {
@@ -381,7 +432,7 @@ public class LlmStreamSampler extends AbstractSampler
         for (Header h : post.getAllHeaders()) {
             String n = h.getName().toLowerCase(Locale.ROOT);
             boolean secret = n.equals("authorization") || n.equals("x-api-key") || n.equals("api-key")
-                    || n.equals("proxy-authorization");
+                    || n.equals("x-goog-api-key") || n.equals("proxy-authorization");
             sb.append(h.getName()).append(": ").append(secret ? "***" : h.getValue()).append('\n');
         }
         return sb.toString();

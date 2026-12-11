@@ -1,7 +1,7 @@
 # LLM Stream Sampler for Apache JMeter
 
 A JMeter sampler for load testing streaming LLM chat APIs. It reads Ollama's native NDJSON
-stream and OpenAI-compatible SSE streams. For every request it records time to first token
+stream and the SSE streams of OpenAI-compatible servers, Anthropic and Gemini. For every request it records time to first token
 (TTFT), inter-token latency (ITL), generation time and token rates as extra columns of the same
 JMeter sample, so it never creates a second sample.
 
@@ -12,25 +12,35 @@ Supported APIs:
 - The [OpenAI Chat Completions API](https://platform.openai.com/docs/api-reference/chat/create)
   and servers that copy it. With `"stream": true` it streams
   [server-sent events (SSE)](https://platform.openai.com/docs/api-reference/chat-streaming).
+- The [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages). With
+  `"stream": true` it streams [typed SSE events](https://platform.claude.com/docs/en/build-with-claude/streaming).
+- The [Gemini API](https://ai.google.dev/api/generate-content#method:-models.streamgeneratecontent).
+  `:streamGenerateContent?alt=sse` streams SSE events.
 
 | Endpoint | Stream format |
 |---|---|
 | Ollama `/api/chat`, `/api/generate` | NDJSON |
 | OpenAI and OpenAI-compatible `/v1/chat/completions`, `/v1/completions` (OpenAI, Ollama `/v1`, vLLM, LM Studio, llama.cpp server, …) | SSE |
+| Anthropic `https://api.anthropic.com/v1/messages` | SSE |
+| Gemini `https://generativelanguage.googleapis.com/v1beta/models/<model>:streamGenerateContent?alt=sse` | SSE |
+
+With Stream format `auto`, the sampler tells the four apart by itself: NDJSON or SSE from the
+response's content type, and for SSE the provider from the events.
 
 The sampler works with any model these servers host. Not supported: OpenAI's Responses API
-(`/v1/responses`), Anthropic's native Messages API, and non-streaming requests.
+(`/v1/responses`), Amazon Bedrock's own streaming API, the Gemini Live API, and non-streaming
+requests.
 
 ## Quick start
 
 Requirements: JMeter 5.5 or newer (tested on 5.6.3) and Java 11 or newer.
 
-1. Download `llm-stream-sampler-1.0.0.jar` from the
+1. Download `llm-stream-sampler-1.1.0.jar` from the
    [latest release](https://github.com/svinoth1991/LLMStreamingSampler/releases/latest), which
-   also lists its SHA-256 checksum. The same jar is in [`dist/`](dist/llm-stream-sampler-1.0.0.jar).
+   also lists its SHA-256 checksum. The same jar is in [`dist/`](dist/llm-stream-sampler-1.1.0.jar).
 2. Copy it into `<JMETER_HOME>/lib/ext`.
 3. Restart JMeter.
-4. Add the sampler with **Add → Sampler → LLM Stream Sampler (Ollama NDJSON / OpenAI SSE)**.
+4. Add the sampler with **Add → Sampler → LLM Stream Sampler (Ollama, OpenAI, Anthropic, Gemini)**.
 
 The jar has no dependencies of its own: it uses the HttpClient 4 and Jackson libraries that
 ship with JMeter. For distributed tests, copy it to every load generator as well.
@@ -47,9 +57,9 @@ The same sampler for an OpenAI-compatible endpoint:
 
 | Field | Notes |
 |---|---|
-| URL | Full endpoint, e.g. `http://localhost:11434/api/chat` |
-| Stream format | `auto` uses SSE when the response type is `text/event-stream`, NDJSON otherwise. You can force `ndjson` or `sse`. |
-| Headers | One `Name: value` per line, e.g. `Authorization: Bearer ${API_KEY}`. Key values are masked in the results. |
+| URL | Full endpoint, e.g. `http://localhost:11434/api/chat`. See the table above for each API. |
+| Stream format | `auto` uses SSE when the response type is `text/event-stream`, NDJSON otherwise, and detects the SSE provider (OpenAI-compatible, Anthropic or Gemini) from the events. `ndjson` forces Ollama's format; `sse` forces SSE with the provider detected; `anthropic` and `gemini` force that provider's events. |
+| Headers | One `Name: value` per line, e.g. `Authorization: Bearer ${API_KEY}`. The values of `Authorization`, `x-api-key`, `x-goog-api-key`, `api-key` and `Proxy-Authorization`, and API keys in the URL such as `?key=`, are shown as `***` in the results. |
 | Body (JSON) | Sent as written; JMeter variables and functions work. Keep `"stream": true`. For `/v1` endpoints, add `"stream_options": {"include_usage": true}` to get token counts. |
 | Connect / Response timeout (ms) | The response timeout covers the whole stream. |
 | Keep response text | Puts the generated text in the response data, which assertions need. Turn it off at high load to save memory. |
@@ -77,12 +87,59 @@ Example body for an OpenAI-compatible `/v1/chat/completions`:
 }
 ```
 
-### Limiting the answer length: `num_predict` and `max_tokens`
+Example for the Anthropic Messages API. Headers:
+
+```
+x-api-key: ${__groovy(System.getenv("ANTHROPIC_API_KEY"),)}
+anthropic-version: 2026-10-21
+```
+
+Body (`max_tokens` is required by Anthropic):
+
+```json
+{
+  "model": "claude-opus-5-5",
+  "max_tokens": 1024,
+  "output_config": { "effort": "low" },
+  "messages": [{ "role": "user", "content": "Explain performance testing in 3 lines" }],
+  "stream": true
+}
+```
+
+Example for Gemini. The model is part of the URL, not the body, and the URL must end in
+`?alt=sse`:
+
+```
+https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:streamGenerateContent?alt=sse
+```
+
+Header:
+
+```
+x-goog-api-key: ${__groovy(System.getenv("GEMINI_API_KEY"),)}
+```
+
+Body:
+
+```json
+{
+  "contents": [{ "role": "user", "parts": [{ "text": "Explain performance testing in 3 lines" }] }],
+  "generationConfig": { "maxOutputTokens": 128, "thinkingConfig": { "thinkingBudget": 0 } }
+}
+```
+
+The `${__groovy(System.getenv(...),)}` form reads the key from an environment variable, so
+it is not saved in the `.jmx` file. Set the variable before you start JMeter. You can also
+type the key into the header, but then it is stored in plain text in the test plan.
+
+### Limiting the answer length: `num_predict`, `max_tokens` and `maxOutputTokens`
 
 | Field | API | Where it goes in the body |
 |---|---|---|
 | `num_predict` | Ollama native (`/api/chat`, `/api/generate`) | Inside `options`: `"options": { "num_predict": 128 }` |
 | `max_tokens` | OpenAI-compatible (`/v1/...`) | Top level: `"max_tokens": 128` |
+| `max_tokens` | Anthropic `/v1/messages` (required) | Top level: `"max_tokens": 1024` |
+| `maxOutputTokens` | Gemini | Inside `generationConfig`: `"generationConfig": { "maxOutputTokens": 128 }` |
 
 **What it does.** It sets the maximum number of tokens the model may generate for one answer.
 It's a ceiling, not a target. If the model finishes earlier, the answer is shorter. If the
@@ -117,6 +174,19 @@ tests:
   OpenAI applies no limit of its own. The model writes until it finishes the answer, or until
   it reaches the model's maximum output length.
 
+- **Anthropic (`max_tokens`)**: the field is required, and it must be 1 or more; without it
+  or with `-1` the request fails with HTTP 400. At the limit the stream ends with
+  `"stop_reason": "max_tokens"`, which the sampler records as a successful sample.
+- **Gemini (`maxOutputTokens`)**: optional. Leave it out to let the model use its own maximum.
+  At the limit the stream ends with `"finishReason": "MAX_TOKENS"`, which the sampler records
+  as a successful sample.
+
+**Thinking counts toward the limit.** On models that think before they answer, such as current
+Anthropic and Gemini models, the thinking tokens use up part of the limit. With a low
+limit, the answer can be cut short or empty. Set the limit high enough (the Anthropic example
+uses 1024 with low effort), or turn thinking off where the model allows it, as the Gemini
+example does with `"thinkingBudget": 0`.
+
 Newer OpenAI models use `max_completion_tokens` instead of `max_tokens`, and OpenAI's
 reasoning models reject `max_tokens`. Use the field your model's API documentation names.
 
@@ -129,8 +199,8 @@ reasoning models reject `max_tokens`. Use the field your model's API documentati
 | `llm_ttft_ms` | Time to first token | first token − request start |
 | `llm_itl_ms` | Mean inter-token latency | generation time ÷ (output tokens − 1) |
 | `llm_generation_time_ms` | Decode phase, without TTFT | end of stream − first token |
-| `llm_input_tokens` | Prompt tokens | `prompt_eval_count` (Ollama) / `usage.prompt_tokens` (SSE) |
-| `llm_output_tokens` | Generated tokens | `eval_count` / `usage.completion_tokens`; if the server sends no count, the number of streamed chunks |
+| `llm_input_tokens` | Prompt tokens | Ollama `prompt_eval_count`; OpenAI `usage.prompt_tokens`; Anthropic `input_tokens` + `cache_read_input_tokens` + `cache_creation_input_tokens`; Gemini `promptTokenCount` |
+| `llm_output_tokens` | Generated tokens | Ollama `eval_count`; OpenAI `usage.completion_tokens`; Anthropic `output_tokens`; Gemini `candidatesTokenCount` + `thoughtsTokenCount`. If the server sends no count, the number of streamed chunks |
 | `llm_input_tps` | Prefill speed | input tokens ÷ TTFT |
 | `llm_output_tps` | Decode speed | (output tokens − 1) ÷ generation time |
 | `llm_total_tps` | End-to-end token throughput | (input + output tokens) ÷ elapsed |
@@ -141,6 +211,8 @@ reasoning models reject `max_tokens`. Use the field your model's API documentati
   one output token, so there is no ITL; or the server sent no input token count.
 - Reasoning ("thinking") and tool-call chunks count as tokens for TTFT, because they are
   generated output. They are not added to the response text.
+- Gemini and Anthropic count thinking tokens as output tokens, so `llm_output_tokens`
+  includes them, as Ollama's `eval_count` does.
 
 **How the columns get into the JTL.** When a test plan that contains the sampler is loaded,
 the sampler adds its variable names to the `sample_variables` property, so every result file
@@ -172,25 +244,45 @@ gets the columns.
 
 | Code | Meaning |
 |---|---|
-| `stream_truncated` | The stream ended without `done:true`, `finish_reason` or `[DONE]` |
-| `provider_error` | The server sent an error inside the stream |
+| `stream_truncated` | The stream ended before its end marker: `done:true` (Ollama), `finish_reason` or `[DONE]` (OpenAI), `message_stop` (Anthropic), `finishReason` `STOP` or `MAX_TOKENS` (Gemini). Also recorded when an SSE stream comes from a provider the sampler doesn't recognise |
+| `provider_error` | The server sent an error inside the stream, such as Anthropic's `overloaded_error`; or it declined to answer: Anthropic `stop_reason` `refusal`, Gemini `finishReason` `SAFETY`, `RECITATION` and similar, or a blocked prompt (`promptFeedback.blockReason`) |
 | HTTP status | A non-2xx response; the response data holds the first 4 KB of the error body |
 | `timeout` | A connect or response timeout was reached |
 | `connect_error` | The connection failed |
 | `stream_error` | An I/O error happened while reading the stream |
 | `interrupted` | The test was stopped |
-| `config_error` | A sampler field is invalid, such as a bad URL or timeout |
+| `config_error` | A sampler field is invalid, such as a bad URL or timeout. Also: a Gemini `:streamGenerateContent` URL without `?alt=sse` or a `:generateContent` URL (caught before sending), and a reply that is one JSON array, not a stream |
 
 ## Example test plan and HTML report graphs
 
-[`examples/ollama-stream-test.jmx`](examples/ollama-stream-test.jmx) calls a local Ollama
-through both endpoints. Its settings come from properties:
+[`examples/ollama-stream-test.jmx`](examples/ollama-stream-test.jmx) has four transactions:
+
+| Transaction | Calls | Runs |
+|---|---|---|
+| `01_Ollama chat (NDJSON)` | local Ollama `/api/chat` | always |
+| `02_OpenAI-compatible (SSE)` | local Ollama `/v1/chat/completions` | always |
+| `03_Gemini (SSE)` | Gemini API | only when the `GEMINI_API_KEY` environment variable is set |
+| `04_Anthropic (SSE)` | Anthropic Messages API | only when the `ANTHROPIC_API_KEY` environment variable is set |
+
+The API keys are read from the environment variables, so the test plan holds no keys. Its
+other settings come from properties:
 
 ```
 jmeter -n -t examples/ollama-stream-test.jmx -l result.jtl \
        -q examples/llmstream-dashboard.properties -e -o report \
        -Jhost=localhost -Jport=11434 -Jmodel=qwen2.5:3b -Jthreads=5 -Jrampup=10 -Jduration=300
 ```
+
+To include the cloud APIs, set the keys first, for example in PowerShell:
+
+```powershell
+$env:GEMINI_API_KEY = "..."
+$env:ANTHROPIC_API_KEY = "..."
+```
+
+Optional properties: `-Jgemini_model=` (default `gemini-flash-latest`), `-Janthropic_model=`
+(default `claude-opus-5-5`) and `-Janthropic_url=` (default
+`https://api.anthropic.com/v1/messages`).
 
 [`examples/llmstream-dashboard.properties`](examples/llmstream-dashboard.properties) adds seven
 LLM graphs to the HTML report, under **Charts → Custom Graphs**: TTFT, ITL, generation time,
@@ -235,7 +327,7 @@ Linux / macOS:
 ./build.sh /path/to/apache-jmeter-5.6.3 --install
 ```
 
-Both scripts write `target/llm-stream-sampler-1.0.0.jar`; with the install option they also
+Both scripts write `target/llm-stream-sampler-1.1.0.jar`; with the install option they also
 copy it into `lib/ext`. If `JMETER_HOME` is set, you can leave out the JMeter path. A
 `pom.xml` is included for Maven users.
 
@@ -249,6 +341,21 @@ copy it into `lib/ext`. If `JMETER_HOME` is set, you can leave out the JMeter pa
 - Each JMeter thread holds one open stream at a time. To simulate N concurrent users you need
   N threads.
 - A Transaction Controller around the sampler gets the same LLM values in its own row.
+- Gemini, and Anthropic to a smaller degree, send several tokens per event. TTFT is the time
+  to the first event with text; ITL and output tokens/s use the server's token counts, so
+  they stay accurate.
+- If a model thinks without streaming its thoughts, the thinking time is part of TTFT. Users
+  wait for it too, so this is the right number, but it makes TTFT much longer than on models
+  that don't think.
+- Thinking text that is streamed (Ollama and OpenAI-compatible `reasoning` fields,
+  Anthropic `thinking` blocks, Gemini parts marked `"thought": true`) counts toward TTFT and
+  the token counts but is not added to the response text.
+- Google Vertex AI serves Gemini with the same stream format, and Anthropic models
+  through `:streamRawPredict` with Anthropic's format. Both work with an `Authorization: Bearer`
+  OAuth token, which expires after about an hour; refreshing it, for example in a JSR223
+  PreProcessor, is up to the test plan.
+- Cloud APIs are rate limited and can be overloaded. HTTP 429, 503 (Gemini) and 529
+  (Anthropic) are recorded as failed samples with that status code.
 
 ## License
 

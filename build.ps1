@@ -1,4 +1,4 @@
-# Builds target\llm-stream-sampler-1.0.0.jar with the JDK only (no Maven).
+# Builds target\llm-stream-sampler-1.1.0.jar with the JDK only (no Maven).
 # Usage:  .\build.ps1 [-JMeterHome C:\path\to\apache-jmeter-5.6.3] [-Install]
 #   -JMeterHome defaults to the JMETER_HOME environment variable.
 #   -Install    copies the jar into <JMeterHome>\lib\ext
@@ -12,7 +12,7 @@ $JMeterHome = (Resolve-Path $JMeterHome).Path
 $core = Join-Path $JMeterHome "lib\ext\ApacheJMeter_core.jar"
 if (-not (Test-Path $core)) { throw "Not a JMeter installation (no lib\ext\ApacheJMeter_core.jar): $JMeterHome" }
 
-$jar     = "llm-stream-sampler-1.0.0.jar"
+$jar     = "llm-stream-sampler-1.1.0.jar"
 $target  = Join-Path $PSScriptRoot "target"
 $classes = Join-Path $target "classes"
 

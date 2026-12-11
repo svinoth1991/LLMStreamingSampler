@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
   <hashTree>
-    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Ollama streaming test">
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="LLM streaming test">
       <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
         <collectionProp name="Arguments.arguments">
           <elementProp name="host" elementType="Argument">
@@ -21,8 +21,6 @@
           </elementProp>
         </collectionProp>
       </elementProp>
-      <boolProp name="TestPlan.functional_mode">false</boolProp>
-      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
     </TestPlan>
     <hashTree>
       <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="LLM users">
@@ -38,12 +36,12 @@
         </elementProp>
       </ThreadGroup>
       <hashTree>
-        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="01_Ollama chat (NDJSON)">
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="01_Ollama chat (NDJSON)" enabled="true">
           <boolProp name="TransactionController.parent">true</boolProp>
           <boolProp name="TransactionController.includeTimers">false</boolProp>
         </TransactionController>
         <hashTree>
-          <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="Ollama chat (NDJSON)">
+          <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="Ollama chat (NDJSON)" enabled="true">
             <stringProp name="url">http://${host}:${port}/api/chat</stringProp>
             <stringProp name="format">auto</stringProp>
             <stringProp name="headers"></stringProp>
@@ -61,12 +59,12 @@
           </llmstream.jmeter.LlmStreamSampler>
           <hashTree/>
         </hashTree>
-        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="02_OpenAI-compatible (SSE)" enabled="true">
+        <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="02_OpenAI-compatible (SSE)">
           <boolProp name="TransactionController.parent">true</boolProp>
           <boolProp name="TransactionController.includeTimers">false</boolProp>
         </TransactionController>
         <hashTree>
-          <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="OpenAI-compatible (SSE)">
+          <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="OpenAI-compatible (SSE)" enabled="true">
             <stringProp name="url">http://${host}:${port}/v1/chat/completions</stringProp>
             <stringProp name="format">auto</stringProp>
             <stringProp name="headers"></stringProp>
@@ -85,7 +83,70 @@
           </llmstream.jmeter.LlmStreamSampler>
           <hashTree/>
         </hashTree>
-        <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree" enabled="true">
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="Only when GEMINI_API_KEY is set">
+          <stringProp name="IfController.condition">${__groovy(System.getenv(&quot;GEMINI_API_KEY&quot;) != null,)}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
+        <hashTree>
+          <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="03_Gemini (SSE)">
+            <boolProp name="TransactionController.parent">true</boolProp>
+            <boolProp name="TransactionController.includeTimers">false</boolProp>
+          </TransactionController>
+          <hashTree>
+            <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="Gemini (SSE)">
+              <stringProp name="url">https://generativelanguage.googleapis.com/v1beta/models/${__P(gemini_model,gemini-flash-latest)}:streamGenerateContent?alt=sse</stringProp>
+              <stringProp name="format">auto</stringProp>
+              <stringProp name="headers">x-goog-api-key: ${__groovy(System.getenv(&quot;GEMINI_API_KEY&quot;) ?: &quot;&quot;,)}</stringProp>
+              <stringProp name="body">{
+  &quot;contents&quot;: [
+    { &quot;role&quot;: &quot;user&quot;, &quot;parts&quot;: [ { &quot;text&quot;: &quot;Explain performance testing in 3 lines&quot; } ] }
+  ],
+  &quot;generationConfig&quot;: {
+    &quot;maxOutputTokens&quot;: 128,
+    &quot;thinkingConfig&quot;: { &quot;thinkingBudget&quot;: 0 }
+  }
+}</stringProp>
+              <stringProp name="connectTimeout">10000</stringProp>
+              <stringProp name="responseTimeout">300000</stringProp>
+              <boolProp name="saveResponseText">true</boolProp>
+            </llmstream.jmeter.LlmStreamSampler>
+            <hashTree/>
+          </hashTree>
+        </hashTree>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="Only when ANTHROPIC_API_KEY is set">
+          <stringProp name="IfController.condition">${__groovy(System.getenv(&quot;ANTHROPIC_API_KEY&quot;) != null,)}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
+        <hashTree>
+          <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="04_Anthropic (SSE)">
+            <boolProp name="TransactionController.parent">true</boolProp>
+            <boolProp name="TransactionController.includeTimers">false</boolProp>
+          </TransactionController>
+          <hashTree>
+            <llmstream.jmeter.LlmStreamSampler guiclass="TestBeanGUI" testclass="llmstream.jmeter.LlmStreamSampler" testname="Anthropic (SSE)">
+              <stringProp name="url">${__P(anthropic_url,https://api.anthropic.com/v1/messages)}</stringProp>
+              <stringProp name="format">auto</stringProp>
+              <stringProp name="headers">x-api-key: ${__groovy(System.getenv(&quot;ANTHROPIC_API_KEY&quot;) ?: &quot;&quot;,)}
+anthropic-version: 2026-10-21</stringProp>
+              <stringProp name="body">{
+  &quot;model&quot;: &quot;${__P(anthropic_model,claude-opus-5-5)}&quot;,
+  &quot;max_tokens&quot;: 1024,
+  &quot;output_config&quot;: { &quot;effort&quot;: &quot;low&quot; },
+  &quot;messages&quot;: [
+    { &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Explain performance testing in 3 lines&quot; }
+  ],
+  &quot;stream&quot;: true
+}</stringProp>
+              <stringProp name="connectTimeout">10000</stringProp>
+              <stringProp name="responseTimeout">300000</stringProp>
+              <boolProp name="saveResponseText">true</boolProp>
+            </llmstream.jmeter.LlmStreamSampler>
+            <hashTree/>
+          </hashTree>
+        </hashTree>
+        <ResultCollector guiclass="ViewResultsFullVisualizer" testclass="ResultCollector" testname="View Results Tree">
           <boolProp name="ResultCollector.error_logging">false</boolProp>
           <objProp>
             <name>saveConfig</name>

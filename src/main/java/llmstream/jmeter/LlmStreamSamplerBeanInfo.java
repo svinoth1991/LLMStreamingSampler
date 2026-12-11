@@ -29,7 +29,7 @@ public class LlmStreamSamplerBeanInfo extends BeanInfoSupport {
         p.setValue(NOT_UNDEFINED, Boolean.TRUE);
         p.setValue(DEFAULT, "auto");
         p.setValue(NOT_OTHER, Boolean.TRUE);
-        p.setValue(TAGS, new String[] {"auto", "ndjson", "sse"});
+        p.setValue(TAGS, new String[] {"auto", "ndjson", "sse", "anthropic", "gemini"});
 
         p = property("headers");
         p.setPropertyEditorClass(TextAreaEditor.class);

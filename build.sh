@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds target/llm-stream-sampler-1.0.0.jar with the JDK only (no Maven).
+# Builds target/llm-stream-sampler-1.1.0.jar with the JDK only (no Maven).
 # Usage:  ./build.sh [/path/to/apache-jmeter-5.6.3] [--install]
 #   The JMeter path defaults to $JMETER_HOME.
 #   --install copies the jar into <JMeter>/lib/ext
@@ -18,7 +18,7 @@ CORE="$JMETER_DIR/lib/ext/ApacheJMeter_core.jar"
 [ -f "$CORE" ] || { echo "Not a JMeter installation (no lib/ext/ApacheJMeter_core.jar): $JMETER_DIR" >&2; exit 1; }
 
 cd "$(dirname "$0")"
-JAR=llm-stream-sampler-1.0.0.jar
+JAR=llm-stream-sampler-1.1.0.jar
 rm -rf target
 mkdir -p target/classes/META-INF
 

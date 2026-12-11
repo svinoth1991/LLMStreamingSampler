@@ -59,7 +59,7 @@ The same sampler for an OpenAI-compatible endpoint:
 |---|---|
 | URL | Full endpoint, e.g. `http://localhost:11434/api/chat`. See the table above for each API. |
 | Stream format | `auto` uses SSE when the response type is `text/event-stream`, NDJSON otherwise, and detects the SSE provider (OpenAI-compatible, Anthropic or Gemini) from the events. `ndjson` forces Ollama's format; `sse` forces SSE with the provider detected; `anthropic` and `gemini` force that provider's events. |
-| Headers | One `Name: value` per line, e.g. `Authorization: Bearer ${API_KEY}`. The values of `Authorization`, `x-api-key`, `x-goog-api-key`, `api-key` and `Proxy-Authorization`, and API keys in the URL such as `?key=`, are shown as `***` in the results. |
+| Headers | One `Name: value` per line, e.g. `Authorization: Bearer ${API_KEY}`. The values of `Authorization`, `x-api-key`, `x-goog-api-key`, `api-key` and `Proxy-Authorization`, and API keys in the URL such as `?key=`, are shown as `***`; see [API keys in the results](#api-keys-in-the-results). |
 | Body (JSON) | Sent as written; JMeter variables and functions work. Keep `"stream": true`. For `/v1` endpoints, add `"stream_options": {"include_usage": true}` to get token counts. |
 | Connect / Response timeout (ms) | The response timeout covers the whole stream. |
 | Keep response text | Puts the generated text in the response data, which assertions need. Turn it off at high load to save memory. |
@@ -131,6 +131,26 @@ Body:
 The `${__groovy(System.getenv(...),)}` form reads the key from an environment variable, so
 it is not saved in the `.jmx` file. Set the variable before you start JMeter. You can also
 type the key into the header, but then it is stored in plain text in the test plan.
+
+### API keys in the results
+
+The sampler replaces API keys with `***` before it stores a result. It masks the values of
+these headers: `Authorization`, `x-api-key`, `x-goog-api-key`, `api-key` and
+`Proxy-Authorization`. It also masks these URL query parameters: `key`, `api_key`, `apikey`,
+`api-key` and `access_token`.
+
+| Where | What you see |
+|---|---|
+| View Results Tree, Request tab | The masked header values and URL parameters show as `***`, in the request headers and in the request line |
+| JTL file | The `URL` column shows `***` for a key in the URL. Request headers and request data are not saved by default; if you turn them on (`jmeter.save.saveservice.requestHeaders`, `jmeter.save.saveservice.samplerData`), they are masked too |
+| HTML report | It contains no URLs or headers, so keys never appear in it |
+| Error messages | A `config_error` message that quotes the URL shows `***` for the key |
+
+Not masked:
+- A key typed into the test plan. JMeter saves the `.jmx` file as written, so use an
+  environment variable as shown above.
+- A key inside the request body.
+- A header with any other name, such as `X-Custom-Token`.
 
 ### Limiting the answer length: `num_predict`, `max_tokens` and `maxOutputTokens`
 

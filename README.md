@@ -55,6 +55,14 @@ The same sampler for an OpenAI-compatible endpoint:
 
 ![LLM Stream Sampler configured for an OpenAI-compatible /v1/chat/completions endpoint](Images/openAI_chat_request.png)
 
+For Gemini's streaming endpoint (`:streamGenerateContent?alt=sse`, key in `x-goog-api-key`):
+
+![LLM Stream Sampler configured for the Gemini streamGenerateContent endpoint](Images/Gemini.png)
+
+For Anthropic's Messages API (`/v1/messages`, here pointed at a local mock server, key in `x-api-key`):
+
+![LLM Stream Sampler configured for the Anthropic /v1/messages endpoint](Images/Anthropic.png)
+
 | Field | Notes |
 |---|---|
 | URL | Full endpoint, e.g. `http://localhost:11434/api/chat`. See the table above for each API. |

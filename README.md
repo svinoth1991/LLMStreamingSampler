@@ -313,9 +313,10 @@ Optional properties: `-Jgemini_model=` (default `gemini-flash-latest`), `-Janthr
 (default `claude-opus-5-5`) and `-Janthropic_url=` (default
 `https://api.anthropic.com/v1/messages`).
 
-[`examples/llmstream-dashboard.properties`](examples/llmstream-dashboard.properties) adds seven
+[`examples/llmstream-dashboard.properties`](examples/llmstream-dashboard.properties) adds nine
 LLM graphs to the HTML report, under **Charts → Custom Graphs**: TTFT, ITL, generation time,
-input, output and total tokens/s, and end-to-end response time.
+input, output and total tokens/s, end-to-end response time, and the input and output tokens
+per request (ISL and OSL).
 
 - Each graph draws one line: the average of that column over all LLM samples in each time
   bucket. Blank cells are skipped, not counted as 0.

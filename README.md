@@ -23,6 +23,7 @@ Supported APIs:
 | OpenAI and OpenAI-compatible `/v1/chat/completions`, `/v1/completions` (OpenAI, Ollama `/v1`, vLLM, LM Studio, llama.cpp server, …) | SSE |
 | Anthropic `https://api.anthropic.com/v1/messages` | SSE |
 | Gemini `https://generativelanguage.googleapis.com/v1beta/models/<model>:streamGenerateContent?alt=sse` | SSE |
+| NVIDIA API catalog ([build.nvidia.com](https://build.nvidia.com)) `https://integrate.api.nvidia.com/v1/chat/completions`, OpenAI-compatible; reasoning models stream `reasoning_content` | SSE |
 
 With Stream format `auto`, the sampler tells the four apart by itself: NDJSON or SSE from the
 response's content type, and for SSE the provider from the events.

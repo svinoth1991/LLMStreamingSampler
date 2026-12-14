@@ -10,3 +10,6 @@ report*/
 .idea/
 .vscode/
 *.iml
+
+# Local analysis scripts, not part of the repo
+tools/
